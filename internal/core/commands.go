@@ -4,7 +4,7 @@ import (
 	"errors"
 )
 
-func cmdPING(args []string) []byte {
+func (w *Worker) cmdPING(args []string) []byte {
 	if len(args) > 1 {
 		return Encode(errors.New("ERR wrong number of arguments for 'ping' command"), false)
 	}

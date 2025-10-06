@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-func cmdZADD(args []string) []byte {
+func (w *Worker) cmdZADD(args []string) []byte {
 	if len(args) < 3 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'ZADD' command"), false)
 	}
@@ -23,10 +23,10 @@ func cmdZADD(args []string) []byte {
 	}
 
 	key := args[0]
-	zset, exist := zsetStore[key]
+	zset, exist := w.zsetStore[key]
 	if !exist {
 		zset = data_structure.CreateZSet()
-		zsetStore[key] = zset
+		w.zsetStore[key] = zset
 	}
 
 	count := 0
@@ -45,12 +45,12 @@ func cmdZADD(args []string) []byte {
 	return Encode(count, false)
 }
 
-func cmdZSCORE(args []string) []byte {
+func (w *Worker) cmdZSCORE(args []string) []byte {
 	if len(args) != 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'ZSCORE' command"), false)
 	}
 	key, member := args[0], args[1]
-	zset, exist := zsetStore[key]
+	zset, exist := w.zsetStore[key]
 	if !exist {
 		return constant.RespNil
 	}
@@ -61,12 +61,12 @@ func cmdZSCORE(args []string) []byte {
 	return Encode(fmt.Sprintf("%f", score), false)
 }
 
-func cmdZRANK(args []string) []byte {
+func (w *Worker) cmdZRANK(args []string) []byte {
 	if len(args) != 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'ZRANK' command"), false)
 	}
 	key, member := args[0], args[1]
-	zset, exist := zsetStore[key]
+	zset, exist := w.zsetStore[key]
 	if !exist {
 		return constant.RespNil
 	}

@@ -12,3 +12,5 @@ var EpoolMaxSize = 16
 var EpoolLruSampleSize = 5
 
 var AvgTtlRandomSampleSize = 5
+
+var ListenerNumber = 4

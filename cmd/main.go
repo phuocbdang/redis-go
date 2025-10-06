@@ -14,7 +14,8 @@ func main() {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	go server.RunIOMultiplexingServer(&wg)
-	go server.WaitForSignal(&wg, signals)
+	s := server.NewServer()
+	go s.StartMultiListeners(&wg)
+	go s.WaitForSignal(&wg, signals)
 	wg.Wait()
 }

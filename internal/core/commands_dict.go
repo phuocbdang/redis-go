@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func cmdSET(args []string) []byte {
+func (w *Worker) cmdSET(args []string) []byte {
 	if len(args) < 2 || len(args) == 3 || len(args) > 4 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'SET' command"), false)
 	}
@@ -24,38 +24,38 @@ func cmdSET(args []string) []byte {
 		}
 		ttlMs = ttlSec * 1000
 	}
-	dictStore.Set(key, dictStore.NewObj(key, value, ttlMs))
+	w.dictStore.Set(key, w.dictStore.NewObj(key, value, ttlMs))
 	return constant.RespOk
 }
 
-func cmdGET(args []string) []byte {
+func (w *Worker) cmdGET(args []string) []byte {
 	if len(args) != 1 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'GET' command"), false)
 	}
 
 	key := args[0]
-	obj := dictStore.Get(key)
+	obj := w.dictStore.Get(key)
 	if obj == nil {
 		return constant.RespNil
 	}
-	if dictStore.HasExpired(key) {
+	if w.dictStore.HasExpired(key) {
 		return constant.RespNil
 	}
 	return Encode(obj.Value, false)
 }
 
-func cmdTTL(args []string) []byte {
+func (w *Worker) cmdTTL(args []string) []byte {
 	if len(args) != 1 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'TTL' command"), false)
 	}
 
 	key := args[0]
-	obj := dictStore.Get(key)
+	obj := w.dictStore.Get(key)
 	if obj == nil {
 		return constant.TtlKeyNotExist
 	}
 
-	exp, isExpirySet := dictStore.GetExpiry(key)
+	exp, isExpirySet := w.dictStore.GetExpiry(key)
 	if !isExpirySet {
 		return constant.TtlKeyExistNoExpire
 	}
@@ -68,7 +68,7 @@ func cmdTTL(args []string) []byte {
 	return Encode(int64(remainMs/1000), false)
 }
 
-func cmdINFO(args []string) []byte {
+func (w *Worker) cmdINFO(args []string) []byte {
 	var info []byte
 	buf := bytes.NewBuffer(info)
 	buf.WriteString("# Keyspace\r\n")
@@ -76,7 +76,7 @@ func cmdINFO(args []string) []byte {
 		"db0:keys=%d,expires=%d,avg_ttl=%d\r\n",
 		data_structure.HashKeySpaceStat.Key,
 		data_structure.HashKeySpaceStat.Expire,
-		dictStore.GetAvgTtl(),
+		w.dictStore.GetAvgTtl(),
 	))
 	return Encode(buf.String(), false)
 }

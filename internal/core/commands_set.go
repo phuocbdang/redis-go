@@ -5,26 +5,26 @@ import (
 	"redisgo/internal/data_structure"
 )
 
-func cmdSADD(args []string) []byte {
+func (w *Worker) cmdSADD(args []string) []byte {
 	if len(args) < 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'SADD' command"), false)
 	}
 	key := args[0]
-	set, exist := setStore[key]
+	set, exist := w.setStore[key]
 	if !exist {
 		set = data_structure.NewSimpleSet(key)
-		setStore[key] = set
+		w.setStore[key] = set
 	}
 	count := set.Add(args[1:]...)
 	return Encode(count, false)
 }
 
-func cmdSREM(args []string) []byte {
+func (w *Worker) cmdSREM(args []string) []byte {
 	if len(args) < 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'SREM' command"), false)
 	}
 	key := args[0]
-	set, exist := setStore[key]
+	set, exist := w.setStore[key]
 	if !exist {
 		return Encode(0, false)
 	}
@@ -32,12 +32,12 @@ func cmdSREM(args []string) []byte {
 	return Encode(count, false)
 }
 
-func cmdSMEMBERS(args []string) []byte {
+func (w *Worker) cmdSMEMBERS(args []string) []byte {
 	if len(args) != 1 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'SMEMBERS' command"), false)
 	}
 	key := args[0]
-	set, exist := setStore[key]
+	set, exist := w.setStore[key]
 	if !exist {
 		return Encode(make([]string, 0), false)
 	}
@@ -45,12 +45,12 @@ func cmdSMEMBERS(args []string) []byte {
 	return Encode(members, false)
 }
 
-func cmdSISMEMBER(args []string) []byte {
+func (w *Worker) cmdSISMEMBER(args []string) []byte {
 	if len(args) != 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'SISMEMBER' command"), false)
 	}
 	key := args[0]
-	set, exist := setStore[key]
+	set, exist := w.setStore[key]
 	if !exist {
 		return Encode(0, false)
 	}

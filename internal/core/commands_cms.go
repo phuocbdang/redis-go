@@ -9,7 +9,7 @@ import (
 	"strconv"
 )
 
-func cmdCMSINITBYDIM(args []string) []byte {
+func (w *Worker) cmdCMSINITBYDIM(args []string) []byte {
 	if len(args) != 3 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'CMS.INITBYDIM' command"), false)
 	}
@@ -22,15 +22,15 @@ func cmdCMSINITBYDIM(args []string) []byte {
 	if err != nil {
 		return Encode(fmt.Errorf("depth must be a integer number %s", args[2]), false)
 	}
-	_, exist := cmsStore[key]
+	_, exist := w.cmsStore[key]
 	if exist {
 		return Encode(errors.New("CMS: key already exist"), false)
 	}
-	cmsStore[key] = data_structure.CreateCMS(uint32(width), uint32(depth))
+	w.cmsStore[key] = data_structure.CreateCMS(uint32(width), uint32(depth))
 	return constant.RespOk
 }
 
-func cmdCMSINITBYPROB(args []string) []byte {
+func (w *Worker) cmdCMSINITBYPROB(args []string) []byte {
 	if len(args) != 3 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'CMS.INITBYPROB' command"), false)
 	}
@@ -49,21 +49,21 @@ func cmdCMSINITBYPROB(args []string) []byte {
 	if probability >= 1 || probability <= 0 {
 		return Encode(errors.New("CMS: invalid prob value"), false)
 	}
-	_, exist := cmsStore[key]
+	_, exist := w.cmsStore[key]
 	if exist {
 		return Encode(errors.New("CMS: key already exist"), false)
 	}
-	w, d := data_structure.CalcCMSDim(errRate, probability)
-	cmsStore[key] = data_structure.CreateCMS(w, d)
+	width, dim := data_structure.CalcCMSDim(errRate, probability)
+	w.cmsStore[key] = data_structure.CreateCMS(width, dim)
 	return constant.RespOk
 }
 
-func cmdCMSINCRBY(args []string) []byte {
+func (w *Worker) cmdCMSINCRBY(args []string) []byte {
 	if len(args) < 3 || len(args)%2 == 0 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'CMS.INCRBY' command"), false)
 	}
 	key := args[0]
-	cms, exist := cmsStore[key]
+	cms, exist := w.cmsStore[key]
 	if !exist {
 		return Encode(errors.New("CMS: key does not exist"), false)
 	}
@@ -84,12 +84,12 @@ func cmdCMSINCRBY(args []string) []byte {
 	return Encode(res, false)
 }
 
-func cmdCMSQUERY(args []string) []byte {
+func (w *Worker) cmdCMSQUERY(args []string) []byte {
 	if len(args) < 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'CMS.QUERY' command"), false)
 	}
 	key := args[0]
-	cms, exist := cmsStore[key]
+	cms, exist := w.cmsStore[key]
 	if !exist {
 		return Encode(errors.New("CMS: key does not exist"), false)
 	}

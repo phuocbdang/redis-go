@@ -1,59 +1,66 @@
 package core
 
-import (
-	"syscall"
-)
-
-func ExecuteAndResponse(cmd *Command, connFd int) error {
+func (w *Worker) ExecuteAndResponse(task *Task) {
 	var res []byte
-	switch cmd.Cmd {
+	switch task.Command.Cmd {
 	case "PING":
-		res = cmdPING(cmd.Args)
-	/* Dict */
+		res = w.cmdPING(task.Command.Args)
+	/*
+	 * Dict
+	 */
 	case "SET":
-		res = cmdSET(cmd.Args)
+		res = w.cmdSET(task.Command.Args)
 	case "GET":
-		res = cmdGET(cmd.Args)
+		res = w.cmdGET(task.Command.Args)
 	case "TTL":
-		res = cmdTTL(cmd.Args)
+		res = w.cmdTTL(task.Command.Args)
 	case "INFO":
-		res = cmdINFO(cmd.Args)
-	/* Set */
+		res = w.cmdINFO(task.Command.Args)
+	/*
+	 * Set
+	 */
 	case "SADD":
-		res = cmdSADD(cmd.Args)
+		res = w.cmdSADD(task.Command.Args)
 	case "SREM":
-		res = cmdSREM(cmd.Args)
+		res = w.cmdSREM(task.Command.Args)
 	case "SMEMBERS":
-		res = cmdSMEMBERS(cmd.Args)
+		res = w.cmdSMEMBERS(task.Command.Args)
 	case "SISMEMBER":
-		res = cmdSISMEMBER(cmd.Args)
-	/* Sorted Set */
+		res = w.cmdSISMEMBER(task.Command.Args)
+	/*
+	 * Sorted Set
+	 */
 	case "ZADD":
-		res = cmdZADD(cmd.Args)
+		res = w.cmdZADD(task.Command.Args)
 	case "ZSCORE":
-		res = cmdZSCORE(cmd.Args)
+		res = w.cmdZSCORE(task.Command.Args)
 	case "ZRANK":
-		res = cmdZRANK(cmd.Args)
-	/* Count-min Sketch */
+		res = w.cmdZRANK(task.Command.Args)
+	/*
+	 * Count-min Sketch
+	 */
 	case "CMS.INITBYDIM":
-		res = cmdCMSINITBYDIM(cmd.Args)
+		res = w.cmdCMSINITBYDIM(task.Command.Args)
 	case "CMS.INITBYPROB":
-		res = cmdCMSINITBYPROB(cmd.Args)
+		res = w.cmdCMSINITBYPROB(task.Command.Args)
 	case "CMS.INCRBY":
-		res = cmdCMSINCRBY(cmd.Args)
+		res = w.cmdCMSINCRBY(task.Command.Args)
 	case "CMS.QUERY":
-		res = cmdCMSQUERY(cmd.Args)
-	/* Bloom filter */
+		res = w.cmdCMSQUERY(task.Command.Args)
+	/*
+	 * Bloom filter
+	 */
 	case "BF.RESERVE":
-		res = cmdBFRESERVE(cmd.Args)
+		res = w.cmdBFRESERVE(task.Command.Args)
 	case "BF.MADD":
-		res = cmdBFMADD(cmd.Args)
+		res = w.cmdBFMADD(task.Command.Args)
 	case "BF.EXISTS":
-		res = cmdBFEXISTS(cmd.Args)
-	/* Default case */
+		res = w.cmdBFEXISTS(task.Command.Args)
+	/*
+	 * Default case
+	 */
 	default:
 		res = []byte("-CMD NOT FOUND\r\n")
 	}
-	_, err := syscall.Write(connFd, res)
-	return err
+	task.ReplyChan <- res
 }

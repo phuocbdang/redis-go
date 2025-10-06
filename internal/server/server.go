@@ -1,150 +1,146 @@
 package server
 
 import (
-	"io"
+	"context"
 	"log"
+	"math/rand"
 	"net"
 	"os"
 	"redisgo/internal/config"
 	"redisgo/internal/constant"
 	"redisgo/internal/core"
-	"redisgo/internal/core/io_multiplexing"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
-	"time"
+
+	"github.com/spaolacci/murmur3"
+	"golang.org/x/sys/unix"
 )
 
-var serverStatus int32 = constant.ServerStatusIdle
-
-func readCommand(fd int) (*core.Command, error) {
-	buf := make([]byte, 512)
-	n, err := syscall.Read(fd, buf)
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		return nil, io.EOF
-	}
-	return core.ParseCmd(buf)
+type Server struct {
+	/*
+	 * nextIOHandler: index of the next I/O handler to receive a new connection,
+	 * for round-robin assignment of new connection to I/O handlers
+	 */
+	workers       []*core.Worker
+	ioHandlers    []*IOHandler
+	numWorkers    int
+	numIOHandlers int
+	nextIOHandler int
 }
 
-func RunIOMultiplexingServer(wg *sync.WaitGroup) {
-	defer wg.Done()
-	log.Println("Starting an I/O Multiplexing TCP server on", config.Port)
-	listener, err := net.Listen(config.Protocol, config.Port)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer listener.Close()
-	/*
-	 * Get the file descriptor from the listener
-	 */
-	tcpListener, ok := listener.(*net.TCPListener)
-	if !ok {
-		log.Fatal("Listener is not a TCPListener")
-	}
-	listenerFile, err := tcpListener.File()
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer listenerFile.Close()
+func NewServer() *Server {
+	numCores := runtime.NumCPU()
+	numIOHandlers := numCores / 2
+	numWorkers := numCores / 2
+	log.Printf("Initializing server with %d workers and %d io handler\n", numWorkers, numIOHandlers)
 
-	serverFd := int(listenerFile.Fd())
-	/*
-	 * Create an I/O Multiplexing instance (epoll in Linux, kqueue in MacOS)
-	 */
-	ioMultiplexer, err := io_multiplexing.CreateIOMultiplexer()
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer ioMultiplexer.Close()
-	/*
-	 * Monitor "read" events on the Server Fd
-	 */
-	if err = ioMultiplexer.Monitor(io_multiplexing.Event{
-		Fd: serverFd,
-		Op: io_multiplexing.OpRead,
-	}); err != nil {
-		log.Fatal(err)
+	s := &Server{
+		workers:       make([]*core.Worker, numWorkers),
+		ioHandlers:    make([]*IOHandler, numIOHandlers),
+		numWorkers:    numWorkers,
+		numIOHandlers: numIOHandlers,
 	}
 
-	lastActiveExpireExecTime := time.Now()
-	for atomic.LoadInt32(&serverStatus) != constant.ServerStatusShuttingDown {
-		/*
-		 * Periodically run active expire cycle to delete expired keys
-		 */
-		if time.Now().After(lastActiveExpireExecTime.Add(core.ActiveExpireFrequency)) {
-			if !atomic.CompareAndSwapInt32(&serverStatus, constant.ServerStatusIdle, constant.ServerStatusBusy) {
-				if serverStatus == constant.ServerStatusShuttingDown {
-					return
-				}
-			}
-			core.ActiveDeleteExpiredKeys()
-			atomic.SwapInt32(&serverStatus, constant.ServerStatusIdle)
-			lastActiveExpireExecTime = time.Now()
-		}
-		/*
-		 * Wait for file descriptors in the monitoring list to be ready for I/O
-		 * This is a blocking call
-		 */
-		events, err := ioMultiplexer.Wait()
+	for i := 0; i < numWorkers; i++ {
+		s.workers[i] = core.NewWorker(i, 1024)
+		go s.workers[i].Run()
+	}
+
+	for i := 0; i < numIOHandlers; i++ {
+		handler, err := NewIOHandler(i, s)
 		if err != nil {
-			continue
+			log.Fatalf("Failed to create I/O handler %d: %v", i, err)
 		}
+		s.ioHandlers[i] = handler
+	}
+	return s
+}
 
-		if !atomic.CompareAndSwapInt32(&serverStatus, constant.ServerStatusIdle, constant.ServerStatusBusy) {
-			if serverStatus == constant.ServerStatusShuttingDown {
-				return
+func (s *Server) getPartitionID(key string) int {
+	hasher := murmur3.New32()
+	hasher.Write([]byte(key))
+	return int(hasher.Sum32()) % s.numWorkers
+}
+
+func (s *Server) dispatch(task *core.Task) {
+	var key string
+	var workerID int
+	if len(task.Command.Args) > 0 {
+		key = task.Command.Args[0]
+		workerID = s.getPartitionID(key)
+	} else {
+		workerID = rand.Intn(s.numWorkers)
+	}
+	s.workers[workerID].TaskChan <- task
+}
+
+func createReusablePortListener(network, addr string) (net.Listener, error) {
+	lc := net.ListenConfig{
+		Control: func(network, address string, c syscall.RawConn) error {
+			var err error
+			c.Control(func(fd uintptr) {
+				err = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1)
+			})
+			return err
+		}}
+	return lc.Listen(context.Background(), network, addr)
+}
+
+func (s *Server) StartMultiListeners(wg *sync.WaitGroup) {
+	defer wg.Done()
+	for _, handler := range s.ioHandlers {
+		go handler.Run()
+	}
+
+	for i := 0; i < config.ListenerNumber; i++ {
+		go func() {
+			listener, err := createReusablePortListener(config.Protocol, config.Port)
+			log.Printf("Listener %d started listening on %s", i, config.Port)
+			if err != nil {
+				log.Fatal(err)
 			}
-		}
-
-		for _, event := range events {
-			if event.Fd == serverFd {
-				log.Print("New client is trying to connect")
-				connFd, _, err := syscall.Accept(serverFd)
+			defer listener.Close()
+			for {
+				conn, err := listener.Accept()
 				if err != nil {
-					log.Println("Err: ", err)
+					log.Printf("Failed to accept connection: %v", err)
 					continue
 				}
 
-				log.Println("Setting up a new connection", connFd)
-				if err = ioMultiplexer.Monitor(io_multiplexing.Event{
-					Fd: connFd,
-					Op: io_multiplexing.OpRead,
-				}); err != nil {
-					log.Fatal("Err: ", err)
-				}
-			} else {
-				cmd, err := readCommand(event.Fd)
-				if err != nil {
-					if err == io.EOF || err == syscall.ECONNRESET {
-						log.Println("Client disconnected", event.Fd)
-						_ = syscall.Close(event.Fd)
-						continue
-					}
-					log.Println("Read command error: ", err)
-					continue
-				}
-				if err = core.ExecuteAndResponse(cmd, event.Fd); err != nil {
-					log.Println("Error execute and response:", err)
+				handler := s.ioHandlers[s.nextIOHandler%s.numIOHandlers]
+				s.nextIOHandler = (s.nextIOHandler + 1) % s.numIOHandlers
+
+				if err := handler.AddConn(conn); err != nil {
+					log.Printf("Failed to add connection to I/O handler %d: %v", handler.id, err)
+					conn.Close()
 				}
 			}
-		}
-
-		atomic.SwapInt32(&serverStatus, constant.ServerStatusIdle)
+		}()
 	}
 }
 
-func WaitForSignal(wg *sync.WaitGroup, signals chan os.Signal) {
+func (s *Server) WaitForSignal(wg *sync.WaitGroup, signals chan os.Signal) {
 	defer wg.Done()
 	/*
 	 * Wait for signal in channel, it not available then wait
 	 */
 	<-signals
 	for {
-		if atomic.CompareAndSwapInt32(&serverStatus, constant.ServerStatusIdle, constant.ServerStatusShuttingDown) {
-			log.Println("Shutting down gracefully")
+		for _, worker := range s.workers {
+			atomic.CompareAndSwapInt32(&worker.WorkerStatus, constant.ServerStatusIdle, constant.ServerStatusShuttingDown)
+		}
+
+		counter := 0
+		for _, worker := range s.workers {
+			if atomic.LoadInt32(&worker.WorkerStatus) == constant.ServerStatusShuttingDown {
+				counter++
+			}
+		}
+
+		if counter == s.numWorkers {
+			log.Println("All workers have shut down, exiting now")
 			os.Exit(0)
 		}
 	}

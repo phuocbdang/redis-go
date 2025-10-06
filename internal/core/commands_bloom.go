@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-func cmdBFRESERVE(args []string) []byte {
+func (w *Worker) cmdBFRESERVE(args []string) []byte {
 	if !(len(args) == 3 || len(args) == 5) {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'BF.RESERVE' command"), false)
 	}
@@ -22,26 +22,26 @@ func cmdBFRESERVE(args []string) []byte {
 		return Encode(fmt.Errorf("capacity must be an integer number %s", args[2]), false)
 
 	}
-	_, exist := bloomStore[key]
+	_, exist := w.bloomStore[key]
 	if exist {
 		return Encode(fmt.Errorf("Bloom filter with key '%s' already exist", key), false)
 	}
-	bloomStore[key] = data_structure.CreateBloomFilter(capacity, errRate)
+	w.bloomStore[key] = data_structure.CreateBloomFilter(capacity, errRate)
 	return constant.RespOk
 }
 
-func cmdBFMADD(args []string) []byte {
+func (w *Worker) cmdBFMADD(args []string) []byte {
 	if len(args) < 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments 'BF.MADD' command"), false)
 	}
 	key := args[0]
-	bloom, exist := bloomStore[key]
+	bloom, exist := w.bloomStore[key]
 	if !exist {
 		bloom = data_structure.CreateBloomFilter(
 			data_structure.BfDefaultInitCapacity,
 			data_structure.BfDefaultErrRate,
 		)
-		bloomStore[key] = bloom
+		w.bloomStore[key] = bloom
 	}
 	var res []int
 	for i := 1; i < len(args); i++ {
@@ -52,12 +52,12 @@ func cmdBFMADD(args []string) []byte {
 	return Encode(res, false)
 }
 
-func cmdBFEXISTS(args []string) []byte {
+func (w *Worker) cmdBFEXISTS(args []string) []byte {
 	if len(args) != 2 {
 		return Encode(errors.New("(error) ERR wrong number of arguments for 'BF.EXISTS' command"), false)
 	}
 	key, item := args[0], args[1]
-	bloom, exist := bloomStore[key]
+	bloom, exist := w.bloomStore[key]
 	if !exist {
 		return constant.RespZero
 	}

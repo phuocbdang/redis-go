@@ -6,17 +6,17 @@ const ActiveExpireFrequency = 100 * time.Millisecond
 const ActiveExpireSampleSize = 20
 const ActiveExpireThreshold = 0.1
 
-func ActiveDeleteExpiredKeys() {
+func (w *Worker) ActiveDeleteExpiredKeys() {
 	for {
 		expiredCount := 0
 		sampleCountRemain := ActiveExpireSampleSize
-		for key, expireTime := range dictStore.GetExpireDictStore() {
+		for key, expireTime := range w.dictStore.GetExpireDictStore() {
 			sampleCountRemain--
 			if sampleCountRemain < 0 {
 				break
 			}
 			if time.Now().UnixMilli() > int64(expireTime) {
-				dictStore.Del(key)
+				w.dictStore.Del(key)
 				expiredCount++
 			}
 		}
