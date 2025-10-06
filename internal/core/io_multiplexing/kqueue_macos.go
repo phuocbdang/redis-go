@@ -14,20 +14,22 @@ type KQueue struct {
 }
 
 func CreateIOMultiplexer() (*KQueue, error) {
-	epollFD, err := syscall.Kqueue()
+	epollFd, err := syscall.Kqueue()
 	if err != nil {
 		return nil, err
 	}
 	return &KQueue{
-		fd:            epollFD,
+		fd:            epollFd,
 		kqEvents:      make([]syscall.Kevent_t, config.MaxConnection),
 		genericEvents: make([]Event, config.MaxConnection),
 	}, nil
 }
 
 func (kq *KQueue) Monitor(event Event) error {
+	/*
+	 * Register the file descriptor with the epoll instance to monitor for events.
+	 */
 	kqEvent := event.toNative(syscall.EV_ADD)
-	// Add event.Fd to the monitoring list of ep.fd
 	_, err := syscall.Kevent(kq.fd, []syscall.Kevent_t{kqEvent}, nil, nil)
 	return err
 }

@@ -43,7 +43,7 @@ func (s *SimpleSet) IsMember(member string) int {
 }
 
 func (s *SimpleSet) Members() []string {
-	m := make([]string, 0, len(s.dict)) // make []string (len = 0, cap = number of key
+	m := make([]string, 0, len(s.dict))
 	for k := range s.dict {
 		m = append(m, k)
 	}

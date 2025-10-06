@@ -14,21 +14,23 @@ type Epoll struct {
 }
 
 func CreateIOMultiplexer() (*Epoll, error) {
-	epollFD, err := syscall.EpollCreate1(0)
+	epollFd, err := syscall.EpollCreate1(0)
 	if err != nil {
 		return nil, err
 	}
 
 	return &Epoll{
-		fd:            epollFD,
+		fd:            epollFd,
 		epollEvents:   make([]syscall.EpollEvent, config.MaxConnection),
 		genericEvents: make([]Event, config.MaxConnection),
 	}, nil
 }
 
 func (ep *Epoll) Monitor(event Event) error {
+	/*
+	 * Register the file descriptor with the epoll instance to monitor for events.
+	 */
 	epollEvent := event.toNative()
-	// Add event.Fd to the monitoring list of ep.fd
 	return syscall.EpollCtl(ep.fd, syscall.EPOLL_CTL_ADD, event.Fd, &epollEvent)
 }
 
